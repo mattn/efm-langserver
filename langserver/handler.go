@@ -474,7 +474,7 @@ func (h *langHandler) lint(ctx context.Context, uri DocumentURI, eventType event
 
 		formats := config.LintFormats
 		if len(formats) == 0 {
-			formats = []string{"%f:%l:%m", "%f:%l:%c:%m"}
+			formats = []string{"%f:%l:%c:%m", "%f:%l:%m"}
 		}
 
 		efms, err := errorformat.NewErrorformat(formats)

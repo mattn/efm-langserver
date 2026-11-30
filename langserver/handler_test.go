@@ -464,6 +464,48 @@ func TestLintClientURIEscaping(t *testing.T) {
 	}
 }
 
+func TestLintDefaultFormats(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		output string
+		start  Position
+	}{
+		{"with column", "stdin:2:3:message", Position{Line: 1, Character: 2}},
+		{"without column", "stdin:2:message", Position{Line: 1}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			uri := toURI(filepath.Join(root, "input.txt"))
+			h := &langHandler{
+				logger:   log.New(log.Writer(), "", log.LstdFlags),
+				rootPath: root,
+				configs: map[string][]Language{
+					"text": {{
+						LintCommand:        "echo " + tt.output,
+						LintIgnoreExitCode: true,
+						LintStdin:          true,
+					}},
+				},
+				files: map[DocumentURI]*File{
+					uri: {LanguageID: "text", Text: "first\nsecond\n"},
+				},
+			}
+			byURI, err := h.lint(context.Background(), uri, eventTypeChange)
+			if err != nil {
+				t.Fatal(err)
+			}
+			diagnostics := byURI[uri]
+			if len(diagnostics) != 1 {
+				t.Fatalf("want one diagnostic, got %v", diagnostics)
+			}
+			diagnostic := diagnostics[0]
+			if diagnostic.Range.Start != tt.start || diagnostic.Message != "message" {
+				t.Fatalf("want diagnostic at %v with message %q, got %v", tt.start, "message", diagnostic)
+			}
+		})
+	}
+}
+
 func TestLintCategoryMap(t *testing.T) {
 	base, _ := os.Getwd()
 	file := filepath.Join(base, "foo")

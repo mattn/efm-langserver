@@ -123,6 +123,9 @@ Location of config.yaml is:
 
 Below is example for `config.yaml` for Windows. Please see [schema.md](schema.md) for full documentation of the available options.
 
+EFM uses the first matching `lint-formats` pattern. When a linter can report
+diagnostics with or without a column, list the pattern with a column first.
+
 ```yaml
 version: 2
 root-markers:
@@ -203,8 +206,8 @@ tools:
     lint-command: 'markdownlint -s -c %USERPROFILE%\.markdownlintrc'
     lint-stdin: true
     lint-formats:
-      - '%f:%l %m'
       - '%f:%l:%c %m'
+      - '%f:%l %m'
       - '%f: %l: %m'
 
   markdown-pandoc: &markdown-pandoc

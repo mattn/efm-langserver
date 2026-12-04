@@ -18,7 +18,7 @@ import (
 
 const (
 	name    = "efm-langserver"
-	version = "0.0.57"
+	version = "0.0.58"
 )
 
 var revision = "HEAD"

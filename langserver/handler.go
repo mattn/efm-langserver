@@ -489,7 +489,7 @@ func (h *langHandler) lint(ctx context.Context, uri DocumentURI, eventType event
 			cmd = killableCommand(ctx, command)
 		}
 		cmd.Dir = rootPath
-		cmd.Env = append(os.Environ(), config.Env...)
+		cmd.Env = lintEnv(config.Env, fname, config.LintStdin)
 		if config.LintStdin {
 			cmd.Stdin = strings.NewReader(file.Text)
 		}
@@ -779,6 +779,19 @@ func (h *langHandler) handle(ctx context.Context, conn *jsonrpc2.Conn, req *json
 	}
 
 	return nil, &jsonrpc2.Error{Code: jsonrpc2.CodeMethodNotFound, Message: fmt.Sprintf("method not supported: %s", req.Method)}
+}
+
+// lintEnv keeps stdin filenames out of the shell command. Only expand a
+// whole value, and never modify the configuration shared by lint requests.
+func lintEnv(entries []string, fname string, stdin bool) []string {
+	env := os.Environ()
+	for _, entry := range entries {
+		if key, value, ok := strings.Cut(entry, "="); stdin && ok && key != "" && value == "${INPUT}" {
+			entry = key + "=" + fname
+		}
+		env = append(env, entry)
+	}
+	return env
 }
 
 func replaceCommandInputFilename(command, fname, rootPath string) string {

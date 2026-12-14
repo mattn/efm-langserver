@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -978,5 +979,21 @@ func TestHover(t *testing.T) {
 				t.Fatal("invalid hover contents:", content+",", "exptected:", config.expected)
 			}
 		})
+	}
+}
+
+func TestLintEnv(t *testing.T) {
+	entries := []string{"FILE=${INPUT}", "OTHER=prefix=${INPUT}", "EMPTY=", "PLAIN=example"}
+	for _, name := range []string{"/a user's (test)/${ROOT}/a=b.txt", "/other.txt"} {
+		env := lintEnv(entries, name, true)
+		got := env[len(env)-len(entries):]
+		want := []string{"FILE=" + name, "OTHER=prefix=${INPUT}", "EMPTY=", "PLAIN=example"}
+		if !slices.Equal(got, want) {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	}
+	env := lintEnv(entries, "/file", false)
+	if got := env[len(env)-len(entries):]; got[0] != "FILE=${INPUT}" {
+		t.Fatalf("non-stdin entry changed: %q", got[0])
 	}
 }

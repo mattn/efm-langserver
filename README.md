@@ -94,6 +94,21 @@ e.g.
  - [markdownlint-cli](https://github.com/igorshubovych/markdownlint-cli) for Markdown
  - etc...
 
+For a linter that reads stdin and needs the current filename, set an
+environment variable to exactly `${INPUT}`. With `lint-stdin: true`, EFM
+passes the filename as data without escaping parentheses or inserting it
+into the shell command. For example, on POSIX systems:
+
+```yaml
+lint-stdin: true
+env:
+  - 'LINT_FILE=${INPUT}'
+lint-command: 'eslint --stdin --stdin-filename "$LINT_FILE"'
+```
+
+This substitution applies only to whole environment values for stdin lint
+commands. It does not change placeholders in command strings.
+
 #### InitializeParams
 
 Because the configuration can be updated on the fly, capabilities might change

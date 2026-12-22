@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -105,9 +104,9 @@ func (h *langHandler) hover(uri DocumentURI, params *HoverParams) (*Hover, error
 
 		command := config.HoverCommand
 		if !config.HoverStdin && !strings.Contains(command, "${INPUT}") {
-			command = command + " ${INPUT}"
+			command = command + inputArgument
 		}
-		command = strings.Replace(command, "${INPUT}", word, -1)
+		command, placeholderEnv := expandPlaceholders(command, []placeholder{{"INPUT", word}})
 
 		var cmd *exec.Cmd
 		if runtime.GOOS == "windows" {
@@ -116,7 +115,7 @@ func (h *langHandler) hover(uri DocumentURI, params *HoverParams) (*Hover, error
 			cmd = exec.Command("sh", "-c", command)
 		}
 		cmd.Dir = h.findRootPath(fname, config)
-		cmd.Env = append(os.Environ(), config.Env...)
+		cmd.Env = commandEnv(config.Env, placeholderEnv)
 		if config.HoverStdin {
 			cmd.Stdin = strings.NewReader(word)
 		}

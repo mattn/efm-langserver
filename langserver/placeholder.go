@@ -29,6 +29,11 @@ var inputArgument = func() string {
 
 var placeholderPattern = regexp.MustCompile(`\${[^}]*}`)
 
+// braced returns the text ${name}.
+func braced(name string) string {
+	return "${" + name + "}"
+}
+
 func filePlaceholders(fname, rootPath string) []placeholder {
 	path := func(s string) string { return s }
 	if runtime.GOOS == "windows" {
@@ -68,12 +73,12 @@ func referPlaceholders(command string, placeholders []placeholder) string {
 	var quote byte // the quote that i is in, or 0
 	for i := 0; i < len(command); {
 		if name := placeholderAt(command[i:], placeholders); name != "" {
-			ref := "${" + placeholderEnvPrefix + name + "}"
+			ref := braced(placeholderEnvPrefix + name)
 			if quote == '\'' {
 				ref = `'"` + ref + `"'`
 			}
 			out.WriteString(ref)
-			i += len("${}") + len(name)
+			i += len(braced(name))
 			continue
 		}
 		n := 1
@@ -106,11 +111,8 @@ func referPlaceholders(command string, placeholders []placeholder) string {
 
 // placeholderAt returns the name of the placeholder that s starts with, or "".
 func placeholderAt(s string, placeholders []placeholder) string {
-	if !strings.HasPrefix(s, "${") {
-		return ""
-	}
 	for _, p := range placeholders {
-		if strings.HasPrefix(s[len("${"):], p.name+"}") {
+		if strings.HasPrefix(s, braced(p.name)) {
 			return p.name
 		}
 	}
@@ -120,7 +122,7 @@ func placeholderAt(s string, placeholders []placeholder) string {
 // substitutePlaceholders replaces each placeholder in s with its value.
 func substitutePlaceholders(s string, placeholders []placeholder) string {
 	for _, p := range placeholders {
-		s = strings.ReplaceAll(s, "${"+p.name+"}", p.value)
+		s = strings.ReplaceAll(s, braced(p.name), p.value)
 	}
 	return s
 }

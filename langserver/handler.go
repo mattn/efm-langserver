@@ -467,10 +467,10 @@ func (h *langHandler) lint(ctx context.Context, uri DocumentURI, eventType event
 
 		command := config.LintCommand
 		if !config.LintStdin && !config.LintWorkspace && !strings.Contains(command, "${INPUT}") {
-			command = command + " ${INPUT}"
+			command = command + inputArgument
 		}
 		rootPath := h.findRootPath(fname, config)
-		command = replaceCommandInputFilename(command, fname, rootPath)
+		command, placeholderEnv := expandPlaceholders(command, filePlaceholders(fname, rootPath))
 
 		formats := config.LintFormats
 		if len(formats) == 0 {
@@ -489,7 +489,7 @@ func (h *langHandler) lint(ctx context.Context, uri DocumentURI, eventType event
 			cmd = killableCommand(ctx, command)
 		}
 		cmd.Dir = rootPath
-		cmd.Env = append(os.Environ(), config.Env...)
+		cmd.Env = commandEnv(config.Env, placeholderEnv)
 		if config.LintStdin {
 			cmd.Stdin = strings.NewReader(file.Text)
 		}
@@ -779,25 +779,6 @@ func (h *langHandler) handle(ctx context.Context, conn *jsonrpc2.Conn, req *json
 	}
 
 	return nil, &jsonrpc2.Error{Code: jsonrpc2.CodeMethodNotFound, Message: fmt.Sprintf("method not supported: %s", req.Method)}
-}
-
-func replaceCommandInputFilename(command, fname, rootPath string) string {
-	ext := filepath.Ext(fname)
-	ext = strings.TrimPrefix(ext, ".")
-
-	command = strings.Replace(command, "${INPUT}", escapeBrackets(fname), -1)
-	command = strings.Replace(command, "${FILEEXT}", ext, -1)
-	command = strings.Replace(command, "${FILENAME}", escapeBrackets(filepath.FromSlash(fname)), -1)
-	command = strings.Replace(command, "${ROOT}", escapeBrackets(rootPath), -1)
-
-	return command
-}
-
-func escapeBrackets(path string) string {
-	path = strings.Replace(path, "(", `\(`, -1)
-	path = strings.Replace(path, ")", `\)`, -1)
-
-	return path
 }
 
 func succeeded(err error) bool {

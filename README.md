@@ -76,6 +76,21 @@ Usage of efm-langserver:
   -v    Print the version
 ```
 
+### Checking whether linting finished
+
+Diagnostics from a previous run can stay visible while the next run is still
+working. A linter's stdout is collected until the command exits, so a message
+printed at startup won't appear as a live progress indicator.
+
+To troubleshoot, add `-loglevel 5 -logfile /path/to/efm.log` to your editor's
+EFM command and restart the server. Save or edit the affected file, then look
+for an outgoing `textDocument/publishDiagnostics` notification for its URI.
+An empty `"diagnostics":[]` in a new notification clears the previous results;
+the absence of a new notification does not mean the file is clean.
+
+Level 5 logs LSP messages, which can include document text. Keep the log private
+and turn tracing off when you're done.
+
 ### Configuration
 
 Configuration can be done with either a `config.yaml` file, or through

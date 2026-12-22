@@ -36,6 +36,11 @@ func (d *Duration) UnmarshalJSON(b []byte) error {
 	}
 }
 
+// MarshalYAML preserves the time unit when dumping the configuration.
+func (d Duration) MarshalYAML() (any, error) {
+	return time.Duration(d).String(), nil
+}
+
 // UnmarshalYAML method Unmash duration from string or decimal
 func (d *Duration) UnmarshalYAML(unmarshal func(any) error) error {
 	var s string

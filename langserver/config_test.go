@@ -4,6 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 func TestLoadConfigHoverCharsDefault(t *testing.T) {
@@ -40,5 +43,24 @@ languages:
 	}
 	if lua[0].HoverChars != "." {
 		t.Fatalf("hover-chars should be %q but got: %q", ".", lua[0].HoverChars)
+	}
+}
+
+func TestConfigDebounceYAMLRoundTrip(t *testing.T) {
+	want := Config{
+		Version:        2,
+		LintDebounce:   Duration(250 * time.Millisecond),
+		FormatDebounce: Duration(1500 * time.Millisecond),
+	}
+	data, err := yaml.Marshal(&want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got Config
+	if err := yaml.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.LintDebounce != want.LintDebounce || got.FormatDebounce != want.FormatDebounce {
+		t.Errorf("debounce settings changed after YAML round trip: lint %v, format %v", got.LintDebounce, got.FormatDebounce)
 	}
 }

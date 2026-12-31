@@ -386,6 +386,37 @@ func isFilename(s string) bool {
 	}
 }
 
+const isWindows = runtime.GOOS == "windows"
+
+func lintPathKey(path string) string {
+	if isWindows {
+		return strings.ToLower(path)
+	}
+	return path
+}
+
+// The client may escape paths differently from the URIs in linter output.
+// Only use a decoded path if all matching buffers agree on its text.
+func snapshotLintFiles(files map[DocumentURI]*File) (map[DocumentURI]*File, map[string]*File) {
+	byURI := make(map[DocumentURI]*File, len(files))
+	byPath := make(map[string]*File, len(files))
+	for uri, f := range files {
+		snapshot := *f
+		byURI[uri] = &snapshot
+		path, err := fromURI(uri)
+		if err != nil {
+			continue
+		}
+		key := lintPathKey(path)
+		if other, ok := byPath[key]; ok && (other == nil || other.Text != f.Text) {
+			byPath[key] = nil
+		} else {
+			byPath[key] = &snapshot
+		}
+	}
+	return byURI, byPath
+}
+
 func (h *langHandler) lint(ctx context.Context, uri DocumentURI, eventType eventType) (map[DocumentURI][]Diagnostic, error) {
 	// Snapshot the shared state under the lock: this function runs in its
 	// own goroutine and must not touch h.files or h.configs while the
@@ -448,11 +479,16 @@ func (h *langHandler) lint(ctx context.Context, uri DocumentURI, eventType event
 	uriToDiagnostics := map[DocumentURI][]Diagnostic{
 		uri: {},
 	}
+	var byURI map[DocumentURI]*File
+	var byPath map[string]*File
 	publishedURIs := make(map[DocumentURI]struct{})
 	for i, config := range configs {
 		// To publish empty diagnostics when errors are fixed
 		if config.LintWorkspace {
 			h.mu.Lock()
+			if byURI == nil {
+				byURI, byPath = snapshotLintFiles(h.files)
+			}
 			for lastPublishedURI := range h.lastPublishedURIs[file.LanguageID] {
 				if _, ok := uriToDiagnostics[lastPublishedURI]; !ok {
 					uriToDiagnostics[lastPublishedURI] = []Diagnostic{}
@@ -483,7 +519,7 @@ func (h *langHandler) lint(ctx context.Context, uri DocumentURI, eventType event
 		}
 
 		var cmd *exec.Cmd
-		if runtime.GOOS == "windows" {
+		if isWindows {
 			cmd = exec.CommandContext(ctx, "cmd", "/c", command)
 		} else {
 			cmd = killableCommand(ctx, command)
@@ -534,7 +570,7 @@ func (h *langHandler) lint(ctx context.Context, uri DocumentURI, eventType event
 					continue
 				}
 				path = filepath.ToSlash(path)
-				if runtime.GOOS == "windows" && strings.ToLower(path) != strings.ToLower(fname) {
+				if isWindows && strings.ToLower(path) != strings.ToLower(fname) {
 					continue
 				} else if path != fname {
 					continue
@@ -542,8 +578,6 @@ func (h *langHandler) lint(ctx context.Context, uri DocumentURI, eventType event
 			} else {
 				entry.Filename = filepath.ToSlash(entry.Filename)
 			}
-			word := ""
-
 			// entry.Col is expected to be one based, if the linter returns zero based we
 			// have the ability to add an offset here.
 			// We only add the offset if the linter reports entry.Col > 0 because 0 means the whole line
@@ -558,12 +592,6 @@ func (h *langHandler) lint(ctx context.Context, uri DocumentURI, eventType event
 
 			if entry.Lnum == 0 {
 				entry.Lnum = 1 // entry.Lnum == 0 indicates the top line, set to 1 because it is subtracted later
-			}
-
-			if entry.Col == 0 {
-				entry.Col = 1 // entry.Col == 0 indicates the whole line without column, set to 1 because it is subtracted later
-			} else {
-				word = file.WordAt(Position{Line: entry.Lnum - 1 - config.LintOffset, Character: entry.Col - 1})
 			}
 
 			// we allow the config to provide a mapping between LSP types E,W,I,N and whatever categories the linter has
@@ -599,7 +627,7 @@ func (h *langHandler) lint(ctx context.Context, uri DocumentURI, eventType event
 			}
 			diagFname, _ := fromURI(diagURI)
 			sameFile := diagFname == fname
-			if runtime.GOOS == "windows" {
+			if isWindows {
 				sameFile = strings.EqualFold(diagFname, fname)
 			}
 			if sameFile {
@@ -613,8 +641,22 @@ func (h *langHandler) lint(ctx context.Context, uri DocumentURI, eventType event
 			if config.LintWorkspace {
 				publishedURIs[diagURI] = struct{}{}
 			}
-			start := Position{Line: entry.Lnum - 1 - config.LintOffset, Character: entry.Col - 1}
-			end := Position{Line: start.Line, Character: entry.Col - 1 + len([]rune(word))}
+			start := Position{Line: entry.Lnum - 1 - config.LintOffset}
+			word := ""
+			if entry.Col > 0 { // A zero column denotes the whole line.
+				start.Character = entry.Col - 1
+				target := &file
+				if !sameFile {
+					target = byURI[diagURI]
+					if target == nil {
+						target = byPath[lintPathKey(diagFname)]
+					}
+				}
+				if target != nil {
+					word = target.WordAt(start)
+				}
+			}
+			end := Position{Line: start.Line, Character: start.Character + len([]rune(word))}
 			// %e (end line) and %k (end column, exclusive like eslint's
 			// endColumn) take precedence over the word-based guess.
 			if entry.EndLnum > 0 {

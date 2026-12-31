@@ -633,6 +633,73 @@ func TestLintRequireRootMarker(t *testing.T) {
 	}
 }
 
+func TestLintWorkspaceDiagnosticRange(t *testing.T) {
+	root := t.TempDir()
+	trigger := toURI(filepath.Join(root, "input.txt"))
+	target := toURI(filepath.Join(root, "other.txt"))
+	prefix := strings.TrimSuffix(string(target), "other.txt")
+	alias := DocumentURI(prefix + "%6fther.txt")
+	otherAlias := DocumentURI(prefix + "othe%72.txt")
+	for _, tc := range []struct {
+		name        string
+		triggerText string
+		openURI     DocumentURI
+		extraURI    DocumentURI
+		command     string
+		want        int
+	}{
+		{"short trigger", "x", target, "", "echo other.txt:1:1:open", 2},
+		{"long trigger", "unrelated", target, "", "echo other.txt:1:1:open", 2},
+		{"escaped URI", "abcdefghijkl", alias, "", "echo other.txt:1:1:open", 2},
+		{"exact URI wins", "unrelated", target, alias, "echo other.txt:1:1:open", 2},
+		{"conflicting aliases", "unrelated", alias, otherAlias, "echo other.txt:1:1:open", 0},
+		{"closed target", "unrelated", "", "", "echo other.txt:1:1:closed", 0},
+		{"whole line", "unrelated", target, "", "echo other.txt:1:0:whole", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := &langHandler{
+				logger:   log.Default(),
+				rootPath: root,
+				configs: map[string][]Language{
+					"text": {{
+						LintCommand:        tc.command,
+						LintWorkspace:      true,
+						LintIgnoreExitCode: true,
+					}},
+				},
+				files: map[DocumentURI]*File{
+					trigger: {LanguageID: "text", Text: tc.triggerText},
+				},
+				lastPublishedURIs: make(map[string]map[DocumentURI]struct{}),
+			}
+			if tc.openURI != "" {
+				h.files[tc.openURI] = &File{LanguageID: "text", Text: "ab cd"}
+			}
+			if tc.extraURI != "" {
+				h.files[tc.extraURI] = &File{LanguageID: "text", Text: "different"}
+			}
+			d, err := h.lint(context.Background(), trigger, eventTypeChange)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(d[target]) != 1 {
+				t.Fatalf("expected one diagnostic for %s, got %v", target, d)
+			}
+			if got := d[target][0].Range.End.Character; got != tc.want {
+				t.Errorf("end column = %d, want %d", got, tc.want)
+			}
+			h.configs["text"][0].LintWorkspace = false
+			d, err = h.lint(context.Background(), trigger, eventTypeChange)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(d[target]) != 0 {
+				t.Errorf("unexpected diagnostic with workspace linting disabled: %v", d[target])
+			}
+		})
+	}
+}
+
 // Test if lint can return diagnostics for multiple files
 func TestLintMultipleFiles(t *testing.T) {
 	base, _ := os.Getwd()

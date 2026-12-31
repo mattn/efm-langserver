@@ -3,6 +3,7 @@ package langserver
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
 
 	"github.com/sourcegraph/jsonrpc2"
 )
@@ -23,26 +24,28 @@ func (h *langHandler) handleDidChangeWorkspaceWorkspaceFolders(_ context.Context
 func (h *langHandler) didChangeWorkspaceFolders(params *DidChangeWorkspaceFoldersParams) (result any, err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	var folders []string
-	for _, removed := range params.Event.Removed {
-		for _, folder := range h.folders {
-			if toURI(folder) != removed.URI {
-				folders = append(folders, folder)
-			}
+
+	removed := make(map[string]bool)
+	for _, folder := range params.Event.Removed {
+		if path, err := fromURI(folder.URI); err == nil {
+			removed[path] = true
 		}
 	}
-	for _, added := range params.Event.Added {
-		found := false
-		for _, folder := range h.folders {
-			if toURI(folder) == added.URI {
-				found = true
-				break
-			}
+
+	// Keep the existing search order, then append new folders in event order.
+	var folders []string
+	seen := make(map[string]bool)
+	for _, folder := range h.folders {
+		path := filepath.ToSlash(folder)
+		if !removed[path] {
+			folders = append(folders, folder)
+			seen[path] = true
 		}
-		if !found {
-			if folder, err := fromURI(added.URI); err == nil {
-				folders = append(folders, folder)
-			}
+	}
+	for _, folder := range params.Event.Added {
+		if path, err := fromURI(folder.URI); err == nil && !seen[path] {
+			folders = append(folders, path)
+			seen[path] = true
 		}
 	}
 	h.folders = folders

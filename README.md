@@ -129,6 +129,22 @@ Example
 }
 ```
 
+#### Placeholders in commands
+
+Commands can contain these placeholders:
+
+| Placeholder | Value |
+| --- | --- |
+| `${INPUT}` | Path of the file. In `hover-command`, the word under the cursor |
+| `${FILENAME}` | Path of the file, with the separators of the OS |
+| `${FILEEXT}` | Extension of the file, without the dot |
+| `${ROOT}` | Path of the root directory |
+
+Except on Windows, commands are run by `sh` and the values are passed in the
+environment variables `EFM_INPUT`, `EFM_FILENAME`, `EFM_FILEEXT` and `EFM_ROOT`,
+so characters in a path are never interpreted by the shell. Write `"${INPUT}"`
+with double quotes to support paths that contain spaces.
+
 ### Example for config.yaml
 
 Location of config.yaml is:

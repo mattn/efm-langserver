@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -78,9 +77,9 @@ func (h *langHandler) completion(uri DocumentURI, params *CompletionParams) ([]C
 			command = strings.Replace(command, "${POSITION}", fmt.Sprintf("%d:%d", params.TextDocumentPositionParams.Position.Line, params.Position.Character), -1)
 		}
 		if !config.CompletionStdin && !strings.Contains(command, "${INPUT}") {
-			command = command + " ${INPUT}"
+			command = command + inputArgument
 		}
-		command = replaceCommandInputFilename(command, fname, h.rootPath)
+		command, placeholderEnv := expandPlaceholders(command, filePlaceholders(fname, h.rootPath))
 
 		var cmd *exec.Cmd
 		if runtime.GOOS == "windows" {
@@ -89,7 +88,7 @@ func (h *langHandler) completion(uri DocumentURI, params *CompletionParams) ([]C
 			cmd = exec.Command("sh", "-c", command)
 		}
 		cmd.Dir = h.findRootPath(fname, config)
-		cmd.Env = append(os.Environ(), config.Env...)
+		cmd.Env = commandEnv(config.Env, placeholderEnv)
 		if config.CompletionStdin {
 			cmd.Stdin = strings.NewReader(f.Text)
 		}

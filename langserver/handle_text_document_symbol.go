@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -103,9 +102,9 @@ func (h *langHandler) symbol(uri DocumentURI) ([]SymbolInformation, error) {
 	for _, config := range configs {
 		command := config.SymbolCommand
 		if !config.SymbolStdin && !strings.Contains(command, "${INPUT}") {
-			command = command + " ${INPUT}"
+			command = command + inputArgument
 		}
-		command = replaceCommandInputFilename(command, fname, h.rootPath)
+		command, placeholderEnv := expandPlaceholders(command, filePlaceholders(fname, h.rootPath))
 
 		formats := config.SymbolFormats
 		if len(formats) == 0 {
@@ -125,7 +124,7 @@ func (h *langHandler) symbol(uri DocumentURI) ([]SymbolInformation, error) {
 			cmd = exec.Command("sh", "-c", command)
 		}
 		cmd.Dir = h.findRootPath(fname, config)
-		cmd.Env = append(os.Environ(), config.Env...)
+		cmd.Env = commandEnv(config.Env, placeholderEnv)
 		if config.SymbolStdin {
 			cmd.Stdin = strings.NewReader(f.Text)
 		}

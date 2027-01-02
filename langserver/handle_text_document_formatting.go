@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -115,9 +114,9 @@ Configs:
 		// File options
 		command := config.FormatCommand
 		if !config.FormatStdin && !strings.Contains(command, "${INPUT}") {
-			command = command + " ${INPUT}"
+			command = command + inputArgument
 		}
-		command = replaceCommandInputFilename(command, fname, h.rootPath)
+		command, placeholderEnv := expandPlaceholders(command, filePlaceholders(fname, h.rootPath))
 
 		// Formatting Options
 		for placeholder, value := range options {
@@ -179,8 +178,7 @@ Configs:
 		}
 
 		// remove unfilled placeholders
-		re := regexp.MustCompile(`\${[^}]*}`)
-		command = re.ReplaceAllString(command, "")
+		command = removeUnfilledPlaceholders(command)
 
 		// Execute the command
 		var cmd *exec.Cmd
@@ -190,7 +188,7 @@ Configs:
 			cmd = exec.Command("sh", "-c", command)
 		}
 		cmd.Dir = h.findRootPath(fname, config)
-		cmd.Env = append(os.Environ(), config.Env...)
+		cmd.Env = commandEnv(config.Env, placeholderEnv)
 		if config.FormatStdin {
 			cmd.Stdin = strings.NewReader(text)
 		}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -92,13 +91,15 @@ func (h *langHandler) executeCommand(params *ExecuteCommandParams) (any, error) 
 
 	var cmd *exec.Cmd
 	var args []string
+	var placeholderEnv []string
 	var output string
 	if !strings.HasPrefix(command.Command, ":") {
+		placeholders := filePlaceholders(fname, h.rootPath)
 		if runtime.GOOS == "windows" {
-			args = []string{"/c", replaceCommandInputFilename(command.Command, fname, h.rootPath)}
+			args = []string{"/c", substitutePlaceholders(command.Command, placeholders)}
 			for _, v := range command.Arguments {
 				arg := fmt.Sprint(v)
-				tmp := replaceCommandInputFilename(arg, fname, h.rootPath)
+				tmp := substitutePlaceholders(arg, placeholders)
 				if tmp != arg && fname == "" {
 					h.logger.Println("invalid uri")
 					return nil, fmt.Errorf("invalid uri: %v", uri)
@@ -108,10 +109,12 @@ func (h *langHandler) executeCommand(params *ExecuteCommandParams) (any, error) 
 			}
 			cmd = exec.Command("cmd", args...)
 		} else {
-			args = []string{"-c", replaceCommandInputFilename(command.Command, fname, h.rootPath)}
+			var script string
+			script, placeholderEnv = expandPlaceholders(command.Command, placeholders)
+			args = []string{"-c", script}
 			for _, v := range command.Arguments {
 				arg := fmt.Sprint(v)
-				tmp := replaceCommandInputFilename(arg, fname, h.rootPath)
+				tmp := substitutePlaceholders(arg, placeholders)
 				if tmp != arg && fname == "" {
 					h.logger.Println("invalid uri")
 					return nil, fmt.Errorf("invalid uri: %v", uri)
@@ -122,7 +125,7 @@ func (h *langHandler) executeCommand(params *ExecuteCommandParams) (any, error) 
 			cmd = exec.Command("sh", args...)
 		}
 		cmd.Dir = h.rootPath
-		cmd.Env = os.Environ()
+		cmd.Env = commandEnv(nil, placeholderEnv)
 		b, err := cmd.CombinedOutput()
 		if err != nil {
 			return nil, err
